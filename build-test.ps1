@@ -1,6 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-if (-not $root) { $root = 'E:\本子猎手' }
+if (-not $root) { $root = 'F:\【AI项目】\本子猎手' }
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $out = Join-Path $root 'benchtest.exe'
 $refs = @('System.dll','System.Core.dll','System.Web.Extensions.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll')

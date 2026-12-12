@@ -45,9 +45,17 @@ namespace BenziHunter
             req.KeepAlive = true;
             req.Accept = "*/*";
             if (!string.IsNullOrEmpty(referer)) req.Referer = referer;
-            if (useProxy && !string.IsNullOrEmpty(Proxy)) req.Proxy = new WebProxy(Proxy, true);
-            else req.Proxy = null;
+            req.Proxy = ResolveProxy(useProxy);
             return req;
+        }
+
+        // useProxy=true 时：填了地址用填的，留空则跟随系统代理（系统代理模式下这台机器只能这么走）
+        // useProxy=false 才是真直连
+        public static IWebProxy ResolveProxy(bool useProxy)
+        {
+            if (!useProxy) return null;
+            if (!string.IsNullOrEmpty(Proxy)) return new WebProxy(Proxy, true);
+            try { return WebRequest.GetSystemWebProxy(); } catch { return null; }
         }
 
         public static string GetText(string url, bool useProxy, int timeoutSec, string referer, out int code)
@@ -136,7 +144,11 @@ namespace BenziHunter
                 else req.AddRange(from, to);
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 {
-                    if ((int)resp.StatusCode != 200 && (int)resp.StatusCode != 206) return -1;
+                    int sc = (int)resp.StatusCode;
+                    // 真 Range 请求必须回 206；若回 200 说明服务端不支持 Range，
+                    // 它会把整个文件塞进一个分片，长度必然不符，所以这里直接判失败重来
+                    if (to != long.MaxValue) { if (sc != 206) return -1; }
+                    else if (sc != 200 && sc != 206) return -1;
                     long n = 0;
                     byte[] buf = new byte[65536];
                     using (Stream s = resp.GetResponseStream())

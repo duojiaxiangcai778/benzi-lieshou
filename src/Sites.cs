@@ -105,6 +105,7 @@ namespace BenziHunter
             if (!fileName.ToLower().EndsWith(".zip")) fileName += ".zip";
 
             long size = Http.GetSize(url, false, null);
+            if (size <= 0) size = Http.GetSize(url, true, null);
             if (size <= 0) { if (log != null) log("    取不到文件大小"); return false; }
             hit.Size = size;
             if (log != null) log(string.Format("    {0}  ({1:N1} MB)  {2}", fileName, size / 1048576.0, url));
@@ -119,7 +120,7 @@ namespace BenziHunter
             }
 
             string tmpPart = target + ".part";
-            if (!Chunker.Run(url, tmpPart, size, "w" + hit.Id, log, prog, cancelled)) return false;
+            if (!Chunker.Run(url, tmpPart, size, "w" + hit.Id, true, log, prog, cancelled)) return false;
 
             if (new FileInfo(tmpPart).Length != size)
             {
@@ -142,10 +143,12 @@ namespace BenziHunter
     internal static class Chunker
     {
         public const int CHUNK = 8 * 1024 * 1024;
+        // 实测：dl1.*.download 同一 IP 约允许 2 条并发分片（都回 206），
+        // 第 3、4 条同时发会立刻 503。所以绅士漫画固定在 2 路，别再往上加。
         public const int WORKERS = 2;
         public const int MAXTRY = 5;
 
-        public static bool Run(string url, string partPath, long total, string tag, Action<string> log, Action<int, int> prog, Func<bool> cancelled)
+        public static bool Run(string url, string partPath, long total, string tag, bool useProxy, Action<string> log, Action<int, int> prog, Func<bool> cancelled)
         {
             int n = (int)((total + CHUNK - 1) / CHUNK);
             string cacheDir = Path.Combine(Path.GetTempPath(), "benzi_chunks", tag);
@@ -183,7 +186,7 @@ namespace BenziHunter
                         if (already > 4096 && already < (e - s + 1))
                         {
                             string rest = cf + ".tmp";
-                            long got = Http.DownloadRange(url, rest, false, null, s + already, e, 900);
+                            long got = Http.DownloadRange(url, rest, useProxy, null, s + already, e, 120);
                             if (got > 0)
                             {
                                 using (FileStream fs = new FileStream(cf, FileMode.Append, FileAccess.Write))
@@ -194,14 +197,14 @@ namespace BenziHunter
                         else
                         {
                             try { if (File.Exists(cf)) File.Delete(cf); } catch { }
-                            Http.DownloadRange(url, cf, false, null, s, e, 900);
+                            Http.DownloadRange(url, cf, useProxy, null, s, e, 120);
                         }
                     });
                     t.IsBackground = true;
                     t.Start();
                     ths.Add(t);
                 }
-                foreach (Thread t in ths) t.Join(900000);
+                foreach (Thread t in ths) t.Join(300000);
 
                 foreach (int idx in batch)
                 {
@@ -224,7 +227,7 @@ namespace BenziHunter
                     }
                 }
                 if (prog != null) prog(n - pending.Count, n);
-                if (pending.Count > 0 && round > 1) Thread.Sleep(300);
+                if (pending.Count > 0 && round > 1) Thread.Sleep(800);
             }
 
             for (int i = 0; i < n; i++)
@@ -401,8 +404,8 @@ namespace BenziHunter
             string baseUrl = "https://" + Domains.Jm;
             string url = baseUrl + "/search/photos?search_query=" + Uri.EscapeDataString(query) + "&page=1&main_tag=0";
             int code;
-            string html = Http.GetText(url, false, 30, null, out code);
-            if (html == null || code != 200) html = Http.GetText(url, true, 30, null, out code);
+            string html = Http.GetText(url, true, 30, null, out code);
+            if (html == null || code != 200) html = Http.GetText(url, false, 30, null, out code);
             if (html == null || code != 200)
             {
                 if (log != null) log("  [jm] 搜索失败 code=" + code);
@@ -435,7 +438,8 @@ namespace BenziHunter
         {
             string baseUrl = "https://" + Domains.Jm;
             int code;
-            string album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", false, 30, null, out code);
+            string album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", true, 30, null, out code);
+            if (album == null || code != 200) album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", false, 30, null, out code);
             if (album == null || code != 200) { if (log != null) log("    相册页失败"); return false; }
 
             List<string> viewers = new List<string>();
@@ -461,7 +465,8 @@ namespace BenziHunter
             {
                 if (cancelled != null && cancelled()) { if (log != null) log("    已取消"); return false; }
                 string vurl = baseUrl + "/photo/" + vid;
-                string vhtml = Http.GetText(vurl, false, 30, baseUrl + "/", out code);
+                string vhtml = Http.GetText(vurl, true, 30, baseUrl + "/", out code);
+                if (vhtml == null || code != 200) vhtml = Http.GetText(vurl, false, 30, baseUrl + "/", out code);
                 if (vhtml == null || code != 200) { if (log != null) log("    阅读页失败 " + vid); continue; }
 
                 Match am = Regex.Match(vhtml, @"var\s+aid\s*=\s*(\d+)");
@@ -523,6 +528,8 @@ namespace BenziHunter
                             got = Http.DownloadSimple(url, dest, useProxy, referer, 120);
                             if (!got) Thread.Sleep(400);
                         }
+                        // 三次都失败就换另一条路（直连↔代理）再试一次
+                        if (!got) got = Http.DownloadSimple(url, dest, !useProxy, referer, 120);
                         lock (gate)
                         {
                             done++;
