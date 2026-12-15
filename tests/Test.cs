@@ -11,10 +11,14 @@ namespace BenziHunter
         private static void Main(string[] args)
         {
             try { Console.OutputEncoding = Encoding.UTF8; } catch { }
+            Log.Init();
             Http.Init();
-            Http.Proxy = "http://127.0.0.1:7890";
+            Config cfg = Config.Load();
+            Http.Proxy = cfg.Proxy;
 
             Action<string> log = delegate(string s) { Console.WriteLine(s); };
+            Http.OnNotice = log;
+            Console.WriteLine("代理设置 = " + (string.IsNullOrEmpty(Http.Proxy) ? "（自动跟随系统代理）" : Http.Proxy));
             Action<int, int> prog0 = delegate(int d, int t2) { if (d % 20 == 0) Console.WriteLine("  img " + d + "/" + t2); };
             Func<bool> cancel0 = delegate() { return false; };
             Domains.Ensure(true, log);

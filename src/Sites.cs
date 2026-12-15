@@ -41,6 +41,7 @@ namespace BenziHunter
         public static List<Hit> Search(string query, Action<string> log)
         {
             List<Hit> hits = new List<Hit>();
+            Domains.EnsureWnacg(false, log);
             string baseUrl = "https://" + Domains.Wnacg;
             string url = baseUrl + "/search/?q=" + Uri.EscapeDataString(query) + "&f=_all&s=create_time_DESC&syn=yes";
             int code;
@@ -76,6 +77,7 @@ namespace BenziHunter
         public static bool PrepareDownload(string aid, out string fileName, out string directUrl, Action<string> log)
         {
             fileName = null; directUrl = null;
+            Domains.EnsureWnacg(false, log);
             string url = "https://" + Domains.Wnacg + "/download-index-aid-" + aid + ".html";
             int code;
             string html = null;
@@ -401,11 +403,13 @@ namespace BenziHunter
         public static List<Hit> Search(string query, Action<string> log)
         {
             List<Hit> hits = new List<Hit>();
+            Domains.EnsureJm(false, log);
             string baseUrl = "https://" + Domains.Jm;
             string url = baseUrl + "/search/photos?search_query=" + Uri.EscapeDataString(query) + "&page=1&main_tag=0";
+            // 禁漫镜像直连最稳（走代理常被 Cloudflare 403）；直连不行再走自动代理链
             int code;
-            string html = Http.GetText(url, true, 30, null, out code);
-            if (html == null || code != 200) html = Http.GetText(url, false, 30, null, out code);
+            string html = Http.GetText(url, false, 30, null, out code);
+            if (html == null || code != 200) html = Http.GetText(url, true, 30, null, out code);
             if (html == null || code != 200)
             {
                 if (log != null) log("  [jm] 搜索失败 code=" + code);
@@ -436,10 +440,11 @@ namespace BenziHunter
 
         public static bool Download(Hit hit, string dir, Action<string> log, Action<int, int> prog, Func<bool> cancelled)
         {
+            Domains.EnsureJm(false, log);
             string baseUrl = "https://" + Domains.Jm;
             int code;
-            string album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", true, 30, null, out code);
-            if (album == null || code != 200) album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", false, 30, null, out code);
+            string album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", false, 30, null, out code);
+            if (album == null || code != 200) album = Http.GetText(baseUrl + "/album/" + hit.Id + "/", true, 30, null, out code);
             if (album == null || code != 200) { if (log != null) log("    相册页失败"); return false; }
 
             List<string> viewers = new List<string>();
@@ -465,8 +470,8 @@ namespace BenziHunter
             {
                 if (cancelled != null && cancelled()) { if (log != null) log("    已取消"); return false; }
                 string vurl = baseUrl + "/photo/" + vid;
-                string vhtml = Http.GetText(vurl, true, 30, baseUrl + "/", out code);
-                if (vhtml == null || code != 200) vhtml = Http.GetText(vurl, false, 30, baseUrl + "/", out code);
+                string vhtml = Http.GetText(vurl, false, 30, baseUrl + "/", out code);
+                if (vhtml == null || code != 200) vhtml = Http.GetText(vurl, true, 30, baseUrl + "/", out code);
                 if (vhtml == null || code != 200) { if (log != null) log("    阅读页失败 " + vid); continue; }
 
                 Match am = Regex.Match(vhtml, @"var\s+aid\s*=\s*(\d+)");

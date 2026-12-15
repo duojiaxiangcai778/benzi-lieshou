@@ -294,7 +294,7 @@ html[data-theme="light"] #sheet{background:rgba(252,254,255,.92)}
   <header id="bar">
     <div class="mark"></div>
     <h1>本子猎手</h1>
-    <span class="ver">v3.4</span>
+    <span class="ver">v3.5</span>
     <span class="dotSep"></span>
     <span class="stat" id="hostTag">正在解析站点…</span>
     <div class="grow"></div>
@@ -365,15 +365,15 @@ html[data-theme="light"] #sheet{background:rgba(252,254,255,.92)}
       <div class="sBody">
         <div class="sRow">
           <span class="sKey">代理地址</span>
-          <input id="setProxy" placeholder="http://127.0.0.1:7890（留空=直连）">
+          <input id="setProxy" placeholder="留空=自动跟随系统代理（HTTP / SOCKS 都支持）">
         </div>
         <div class="sRow">
           <span class="sKey">站点地址</span>
           <button class="btn" id="setRefresh">重新解析</button>
           <span class="sHint" id="setHosts"></span>
         </div>
-        <p class="sTip">三个站：紳士漫畫、禁漫天堂、nhentai。nhentai 必须走代理；另外两个能直连就直连。</p>
-        <p class="sTip" id="setVer">本子猎手 v3.4</p>
+        <p class="sTip">三个站：紳士漫畫、禁漫天堂、nhentai。代理留空 = 自动跟随系统代理（SOCKS 也能用）；填了会优先用填的，连不上自动退到系统代理或直连。</p>
+        <p class="sTip" id="setVer">本子猎手 v3.5</p>
       </div>
     </div>
   </div>

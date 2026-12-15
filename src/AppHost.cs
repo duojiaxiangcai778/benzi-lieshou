@@ -76,6 +76,7 @@ namespace BenziHunter
             cfg = Config.Load();
             Http.Proxy = cfg.Proxy;
             Http.Init();
+            Http.OnNotice = delegate(string s) { try { UILog(s); } catch { } };
 
             dark = cfg.Dark;
             autoDl = cfg.AutoDownload;
@@ -88,7 +89,7 @@ namespace BenziHunter
             Directory.CreateDirectory(uiDir);
 
             Log.Info("CFG", "保存目录 = " + saveDir);
-            Log.Info("CFG", "代理     = " + (string.IsNullOrEmpty(Http.Proxy) ? "（直连）" : Http.Proxy));
+            Log.Info("CFG", "代理     = " + (string.IsNullOrEmpty(Http.Proxy) ? "（自动：跟随系统代理，HTTP/SOCKS 都支持）" : Http.Proxy + "（连不上会自动退到系统代理/直连）"));
             Log.Info("CFG", "主题     = " + (dark ? "深色" : "浅色") + "  自动下载最佳=" + autoDl + "  严格匹配=" + strict);
             Log.Info("CFG", "界面目录 = " + uiDir);
 
@@ -559,9 +560,10 @@ namespace BenziHunter
             {
                 string v = Str(msg, "v").Trim();
                 Http.Proxy = v;
+                Http.ResetRoutes();
                 cfg.Proxy = v;
                 cfg.Save();
-                UILog("  代理已设为: " + (v.Length == 0 ? "（直连）" : v));
+                UILog("  代理已设为: " + (v.Length == 0 ? "（自动：跟随系统代理）" : v));
                 return;
             }
             if (t == "refresh")
@@ -772,8 +774,10 @@ namespace BenziHunter
                     if (!string.IsNullOrEmpty(h.Note)) s = Math.Max(s, Rank.Sim(q, h.Note));
                     if (s > h.Score) h.Score = s;
                 }
+                // 撞到高匹配的「汉化/汉化组」版本才提前收手；
+                // 只撞到日文原版（全名完全一致那种）不算，继续拿关键字再搜一轮找汉化版
                 bool good = false;
-                foreach (Hit h in all) if (h.Score >= 0.80) { good = true; break; }
+                foreach (Hit h in all) if (h.Score >= 0.80 && h.Priority != Rank.P_JP) { good = true; break; }
                 if (good) break;
             }
 
